@@ -276,7 +276,7 @@ GDAL subprocesses with cwd there. Both have disk quotas. previousState is the st
 first run); use it for incremental ingestion. print/console.log output goes to the run log.
 
 Python image: gdal CLI tools, rasterio, geopandas, pandas, numpy, scipy, xarray, netCDF4,
-h5netcdf, h5py, cfgrib, pyproj, requests, cdsapi, ecmwf-opendata, openpyxl (xlsx), xlrd
+h5netcdf, h5py, cfgrib, pyproj, requests, cdsapi, ecmwf-opendata, pyarrow (parquet), openpyxl (xlsx), xlrd
 (legacy xls), odfpy (ods). Node image: csv-parse, fast-xml-parser,
 date-fns. Jobs have public-internet egress only; private networks are blocked.
 

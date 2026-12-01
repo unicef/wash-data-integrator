@@ -23,3 +23,5 @@ scipy
 openpyxl
 xlrd
 odfpy
+# Parquet files (WASHways' archive, GCHD's tables): pandas.read_parquet needs pyarrow
+pyarrow
