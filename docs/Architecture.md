@@ -205,6 +205,19 @@ deployment-owned fields (`aoi`, `trigger`, `limits`, and the `settingValues` the
 definition still accepts) over from the installed definition.
 Secret values never appear in the library.
 
+Clone (`POST /api/clone/library/<id>` or `/api/clone/source/<id>`, editors and
+admins; the Library page and a source's actions menu open the form) copies an entry
+or installed source for another area as a new source owned by the person cloning. The
+copy keeps the code, settings, file slots, inputs and secret names; the form sets its
+id, name, area, AOI, setting values, input tables and destination ids. Secret values
+and uploaded files are never copied, and the copy lands paused with no cron. Tables
+and layers belong to one source, so a hand-written copy stores under new ids and
+records `clonedFrom` (original id, origin, version, area, and a map from the ids the
+code writes to its own); the executor translates the run's output through that map,
+so the copied code runs unchanged. A builder copy is rebuilt from its recipe under
+the new id instead. A copy can be switched on only after a successful run of its
+current version that started from nothing (its first success, or a rebuild).
+
 AOI is tri-state: an explicit box clips to it, explicit `null` means the source's full
 extent, and omitting it inherits the deployment default AOI at run time. Export keeps
 an explicit `aoi: null` and strips a concrete AOI, so the importing deployment's default
