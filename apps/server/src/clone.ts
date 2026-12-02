@@ -296,18 +296,22 @@ export async function cloneDefinition(
   return copy
 }
 
-/** The tables and layers among ids that already belong to a source, with the owner. */
+/**
+ * The copy's destination ids that already name a table or a layer of another
+ * source, with the owner. Both kinds are checked whatever the destination's
+ * kind: tables and layers share the data catalog, where one id naming two
+ * things would be ambiguous.
+ */
 export async function claimedDestinations(
   pool: pg.Pool,
   definition: IntegrationDefinition
 ): Promise<{ id: string; owner: string }[]> {
-  const tables = definition.destinations.filter(d => d.kind === "table").map(destinationId)
-  const layers = definition.destinations.filter(d => d.kind === "raster").map(destinationId)
+  const ids = definition.destinations.map(destinationId)
   const rows = await pool.query(
     `SELECT id, integration_id AS owner FROM app.data_tables WHERE id = ANY($1)
      UNION ALL
-     SELECT id, integration_id AS owner FROM app.raster_layers WHERE id = ANY($2) AND session_id IS NULL`,
-    [tables, layers]
+     SELECT id, integration_id AS owner FROM app.raster_layers WHERE id = ANY($1) AND session_id IS NULL`,
+    [ids]
   )
   return rows.rows.map(row => ({ id: row.id as string, owner: row.owner as string }))
 }

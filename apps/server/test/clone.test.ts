@@ -170,10 +170,15 @@ test("refuses ids in use, by a source, a library entry or another source's table
   assert.equal(taken.status, 409)
   const library = await post("/api/clone/source/wells_mwi", editorBearer, { id: "lib_rain", name: "x", area: "x" })
   assert.equal(library.status, 409)
+  // Another source's table, and another source's layer (tables and layers share the catalog)
   const table = await post("/api/clone/source/wells_mwi", editorBearer, {
-    id: "wells_zmb", name: "x", area: "Zambia", destinations: { wells_mwi: "rain_moz_rain" }
+    id: "wells_zmb", name: "x", area: "Zambia", destinations: { wells_mwi: "wells_moz" }
   })
   assert.equal(table.status, 409)
+  const layer = await post("/api/clone/source/wells_mwi", editorBearer, {
+    id: "wells_zmb", name: "x", area: "Zambia", destinations: { wells_mwi: "rain_moz_rain" }
+  })
+  assert.equal(layer.status, 409)
   const badId = await post("/api/clone/source/wells_mwi", editorBearer, { id: "Wells-ZMB", name: "x", area: "Zambia" })
   assert.equal(badId.status, 400)
   assert.equal((await pool.query("SELECT 1 FROM app.integrations WHERE id IN ('wells_zmb', 'Wells-ZMB')")).rows.length, 0)
