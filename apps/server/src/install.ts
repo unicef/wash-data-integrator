@@ -169,6 +169,27 @@ export function validateDefinition(definition: IntegrationDefinition): void {
     }
   }
   if (definition.validation !== undefined) validateRules(definition)
+  validateClonedFrom(definition)
+}
+
+/** Structural checks on a definition's clonedFrom, the Clone action's destination map. Throws on violations. */
+function validateClonedFrom(definition: IntegrationDefinition): void {
+  const from = definition.clonedFrom as unknown
+  const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+  if (from === undefined) return
+  if (!isPlainObject(from) || typeof from.id !== "string" || !isPlainObject(from.destinations)) {
+    throw new Error("clonedFrom must be an object with the original's id and a destinations map")
+  }
+  const declared = new Set(definition.destinations.map(d => (d.kind === "table" ? d.tableId : d.layerId)))
+  const targets = new Set<string>()
+  for (const [codeId, storedId] of Object.entries(from.destinations)) {
+    if (!ID_PATTERN.test(codeId)) throw new Error(`clonedFrom.destinations has an invalid id "${codeId}"`)
+    if (typeof storedId !== "string" || !declared.has(storedId)) {
+      throw new Error(`clonedFrom.destinations.${codeId} must name one of this source's destinations`)
+    }
+    if (targets.has(storedId)) throw new Error(`clonedFrom.destinations maps two ids to ${storedId}`)
+    targets.add(storedId)
+  }
 }
 
 /** The validation block: a known cadence and range rules naming real numeric columns or bands. */

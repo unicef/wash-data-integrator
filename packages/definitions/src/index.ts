@@ -121,10 +121,37 @@ export interface IntegrationDefinition {
    * Absent for hand-written integrations. Holds no secrets.
    */
   recipe?: Recipe
+  /**
+   * Set on a copy made with the Clone action: what it was copied from, and
+   * the destination ids its code writes mapped to the ids this copy stores
+   * under. Absent on every other definition.
+   */
+  clonedFrom?: ClonedFrom
   /** Single self-contained file implementing the entrypoint */
   code: string
   /** Entrypoint contract version */
   contract: 2
+}
+
+/** Where a cloned source came from, and how its code's destination ids map to its own. */
+export interface ClonedFrom {
+  /** Id of the original source or library entry */
+  id: string
+  /** A shipped library entry, an approved built entry, or an installed source */
+  origin: "shipped" | "built" | "source"
+  /** The original's version when it was cloned (installed version or built entry version); null for shipped entries */
+  version: number | null
+  /** The area or country the copy is for, as the person who cloned it named it */
+  area: string
+  /** When the copy was made (ISO 8601) */
+  at: string
+  /**
+   * Destination id the code writes (the original's) to the id this copy
+   * stores under. The run translates the code's output through it, so the
+   * copied code runs unchanged. Empty for builder sources, whose connector
+   * writes to the source's own id.
+   */
+  destinations: Record<string, string>
 }
 
 /** Ready-made connectors the source builder can configure. */

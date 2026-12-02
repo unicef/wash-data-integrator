@@ -6,6 +6,7 @@ import { promisify } from "node:util"
 import pg from "pg"
 import { CatalogLayerState, JobHandle, JobPayload, JobResult, JOB_LIMIT_DEFAULTS, RasterArtifact, Runner, parseJobOutput } from "@mwater/integration-runner"
 import { IntegrationDefinition, JobLimitsSpec, RunResult } from "@data-integrator/definitions"
+import { renameClonedOutputs } from "./clone.js"
 import {
   applyRows,
   applyStagedTable,
@@ -584,7 +585,8 @@ export async function executeRun(deps: ExecutorDeps, run: RunRow, opts?: RunOpti
       return
     }
 
-    const output = parseJobOutput<RunResult>(jobResult)
+    // A cloned source's code writes the original's destination ids; they are translated to the copy's here
+    const output = renameClonedOutputs(parseJobOutput<RunResult>(jobResult), definition)
     if (opts?.onJobOutput) await opts.onJobOutput(outDir)
     const schema = scratch ? draftSchema(scratch.sessionId) : "data"
     const layerRowFor = (layerId: string) => (scratch ? scratchLayerId(scratch.sessionId, layerId) : layerId)
