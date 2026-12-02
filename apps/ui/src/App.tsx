@@ -349,9 +349,9 @@ export function App() {
       ) : route.settingsUsers ? (
         <UsersPage user={user} />
       ) : route.settings ? (
-        <Settings user={user} ai={ai ?? { provider: null, model: null, ackRequired: false }} onAiChanged={refreshAi} />
+        <Settings user={user} ai={ai ?? { provider: null, model: null, zdr: false, ackRequired: false }} onAiChanged={refreshAi} />
       ) : route.aiPrivacy ? (
-        <AiPrivacy ai={ai ?? { provider: null, model: null, ackRequired: false }} />
+        <AiPrivacy ai={ai ?? { provider: null, model: null, zdr: false, ackRequired: false }} />
       ) : route.sessions ? (
         <SessionList />
       ) : route.integrations ? (

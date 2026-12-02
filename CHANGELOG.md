@@ -7,6 +7,23 @@ changes the database (applied by `deploy/update.sh`) or the runtime images
 
 ## Unreleased
 
+**AI data protection**
+
+- Every OpenRouter request now asks for zero data retention, refuses hosts
+  that may store or train on data, requires hosts to honour every parameter,
+  and can be limited to named hosts. Admins set this under Settings, AI
+  features, Data protection on OpenRouter; zero retention is on by default.
+- The Anthropic prompt-cache directive is configurable (off, 5 minutes,
+  1 hour) and is not sent under zero retention unless an admin allows it.
+- The OpenRouter default model is now `anthropic/claude-sonnet-5.5`, which
+  Amazon Bedrock and Google Vertex serve with zero retention. Saving an
+  OpenRouter model checks it against OpenRouter's public model list first.
+- Each model call is logged in the new `app.ai_calls` table (no prompt
+  text), with a Recent AI calls list for admins. Database change: migration
+  `0007_ai_calls.sql`.
+- The AI notice and the AI and Data Privacy page say what is sent, what
+  zero retention means, and what OpenRouter still keeps.
+
 **Source builder**
 
 - A no-code source builder for editors and admins: add a source from a

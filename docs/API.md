@@ -389,6 +389,20 @@ so nothing installed is touched.
   `supportedLocales`. Adding a language starts a background translation of
   catalog text when AI is configured; poll `GET /api/settings` for
   `catalogTranslation`.
+- `GET /api/settings/ai` (admin) - `{provider, model, baseUrl, keySaved,
+  canStoreKeys, defaults, privacy, privacyDefaults}`. The key never comes
+  back, only `keySaved`. `privacy` is `{zdr, denyDataCollection,
+  providerOnly, promptCache, allowCachingWithZdr}` (OpenRouter only).
+  `PUT` takes `{provider, model, baseUrl, apiKey, privacy?}`; an omitted
+  `privacy` or field keeps its saved value. For OpenRouter the model id is
+  checked against OpenRouter's public listings first (400
+  `ai_model_rejected` with a message), then one test request is sent (400
+  `ai_test_failed`). `DELETE` turns AI off.
+- `GET /api/settings/ai_calls?limit=100` (admin) - `{calls: [{id, at,
+  userId, userEmail, feature, sessionId, provider, model, routedTo,
+  inputTokens, outputTokens, cachedInputTokens, costUsd, zdr, outcome,
+  error, durationMs}], today: {calls, failed, tokens, costUsd}}`: newest
+  model calls first (at most 500), no prompt or answer text.
 - `GET /api/settings/ai_limits` (admin) - `{limits: {userDailyTokens,
   deploymentDailyTokens}, usedToday}`: daily AI token caps (input plus output
   tokens, per UTC day; default 5,000,000 per user and 25,000,000 per
