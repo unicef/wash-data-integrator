@@ -11,7 +11,9 @@ import { migrate } from "../src/migrations.js"
 import { acknowledgeAi, createApiToken, createUser, getAiAcknowledged } from "../src/auth.js"
 import { createApiServer } from "../src/server.js"
 import { AgentService } from "../src/agent/service.js"
-import { AI_KEY, AiConfig, AiRuntime, loadAiConfig, parseAiConfig, saveAiConfig } from "../src/aiSettings.js"
+import { AI_KEY, AiConfig, AiRuntime, DEFAULT_AI_PRIVACY, loadAiConfig, parseAiConfig, saveAiConfig } from "../src/aiSettings.js"
+import { aiCallsTable, listAiCalls, recordAiCall, withAiContext } from "../src/aiAudit.js"
+import { openRouterTransport } from "../src/openRouterCatalog.js"
 import { getSetting } from "../src/settings.js"
 import { TileRenderer } from "../src/tiles.js"
 import { RasterStore } from "../src/rasterStore.js"
@@ -106,7 +108,7 @@ function call(pathname: string, bearer: string, init?: RequestInit): Promise<Res
 }
 
 test("parseAiConfig: a blank key keeps the saved one only for the same provider and endpoint", () => {
-  const saved: AiConfig = { provider: "custom", model: "m", baseUrl: "https://llm.example.org/v1", apiKey: "k1" }
+  const saved: AiConfig = { provider: "custom", model: "m", baseUrl: "https://llm.example.org/v1", apiKey: "k1", privacy: DEFAULT_AI_PRIVACY }
   const same = parseAiConfig({ provider: "custom", model: "m2", baseUrl: "https://llm.example.org/v1/", apiKey: "" }, saved)
   assert.equal(same.apiKey, "k1")
   assert.equal(same.baseUrl, "https://llm.example.org/v1")
@@ -122,7 +124,13 @@ test("parseAiConfig: a blank key keeps the saved one only for the same provider 
 })
 
 test("saveAiConfig: the key is stored encrypted and reads back", async () => {
-  const config: AiConfig = { provider: "openrouter", model: null, baseUrl: null, apiKey: "sk-or-plain-value" }
+  const config: AiConfig = {
+    provider: "openrouter",
+    model: null,
+    baseUrl: null,
+    apiKey: "sk-or-plain-value",
+    privacy: { ...DEFAULT_AI_PRIVACY, providerOnly: ["amazon-bedrock"] }
+  }
   await saveAiConfig(pool, key, config)
   const raw = JSON.stringify(await getSetting(pool, AI_KEY))
   assert.ok(!raw.includes("sk-or-plain-value"))
@@ -139,7 +147,7 @@ test("AiRuntime.load seeds Settings from the environment once", async () => {
   assert.equal(first.modelId, "anthropic/claude-opus-5.5")
   assert.equal((await loadAiConfig(pool, key))?.apiKey, "sk-or-from-env")
   // Settings win from then on; the environment is reported as ignored
-  await saveAiConfig(pool, key, { provider: "anthropic", model: null, baseUrl: null, apiKey: "sk-ant" })
+  await saveAiConfig(pool, key, { provider: "anthropic", model: null, baseUrl: null, apiKey: "sk-ant", privacy: DEFAULT_AI_PRIVACY })
   const second = await AiRuntime.load(pool, key, null, env, m => logs.push(m))
   assert.equal(second.provider, "anthropic")
   assert.ok(logs.some(m => m.includes("ignored")))
@@ -183,7 +191,7 @@ test("http: saving tests the endpoint, applies at once, and never returns the ke
   const read = await (await call("/api/settings/ai", adminBearer)).json()
   assert.ok(!JSON.stringify(read).includes("local-secret"))
   const me = await (await call("/api/me", editorBearer)).json()
-  assert.deepEqual(me.ai, { provider: "custom", model: "local-model", ackRequired: false })
+  assert.deepEqual(me.ai, { provider: "custom", model: "local-model", zdr: false, ackRequired: false })
 
   // Agents built before the change call the new model through the handle
   const reply = await generateText({ model: ai.model, prompt: "hi" })
@@ -215,4 +223,109 @@ test("http: switching provider asks everyone to accept the data notice again", a
   })
   assert.equal(await getAiAcknowledged(pool, editorId), true)
   await call("/api/settings/ai", adminBearer, { method: "DELETE" })
+})
+
+test("settings saved before the privacy options existed load with zero retention on", async () => {
+  const { setSetting } = await import("../src/settings.js")
+  await setSetting(pool, AI_KEY, { provider: "custom", model: "m", baseUrl: endpointUrl, apiKey: null })
+  assert.deepEqual((await loadAiConfig(pool, key))?.privacy, DEFAULT_AI_PRIVACY)
+  await saveAiConfig(pool, null, null)
+})
+
+test("http: the settings view shows privacy and whether a key is set, never the key", async () => {
+  const saved = await call("/api/settings/ai", adminBearer, {
+    method: "PUT",
+    body: JSON.stringify({ provider: "custom", model: "local-model", baseUrl: endpointUrl, apiKey: "local-secret-2" })
+  })
+  assert.equal(saved.status, 200)
+  const view = await saved.json()
+  assert.equal(view.keySaved, true)
+  assert.deepEqual(view.privacy, DEFAULT_AI_PRIVACY)
+  assert.deepEqual(view.privacyDefaults, DEFAULT_AI_PRIVACY)
+  assert.ok(!JSON.stringify(view).includes("local-secret-2"))
+  // A custom endpoint is not OpenRouter, so /api/me reports no zero-retention routing
+  const me = await (await call("/api/me", editorBearer)).json()
+  assert.equal(me.ai.zdr, false)
+  await call("/api/settings/ai", adminBearer, { method: "DELETE" })
+})
+
+test("http: an OpenRouter model id missing from OpenRouter's list is refused before any key is used", async () => {
+  const realFetch = openRouterTransport.fetch
+  const seen: { url: string; auth: string | null }[] = []
+  openRouterTransport.fetch = async (input, init) => {
+    const url = String(input)
+    seen.push({ url, auth: new Headers(init?.headers).get("authorization") })
+    const data = url.endsWith("/models")
+      ? [{ id: "anthropic/claude-sonnet-5.5", supported_parameters: ["tools"] }]
+      : [{ model_id: "anthropic/claude-sonnet-5.5", provider_name: "Amazon Bedrock", tag: "amazon-bedrock", supported_parameters: ["tools"] }]
+    return new Response(JSON.stringify({ data }), { status: 200, headers: { "content-type": "application/json" } })
+  }
+  try {
+    const res = await call("/api/settings/ai", adminBearer, {
+      method: "PUT",
+      body: JSON.stringify({ provider: "openrouter", model: "openai/gpt-6.1-sol-typo", apiKey: "sk-or-never-sent" })
+    })
+    assert.equal(res.status, 400)
+    const body = await res.json()
+    assert.equal(body.code, "ai_model_rejected")
+    assert.match(body.error, /does not list the model/)
+    // Only the public listing was read, without the key; no chat request went out
+    assert.deepEqual(seen.map(s => s.auth), [null])
+    assert.ok(seen.every(s => !s.url.includes("/chat/")))
+    assert.equal(await getSetting(pool, AI_KEY), null)
+
+    // A listed model whose zero-retention hosts are all outside the allowlist is refused too
+    const outside = await call("/api/settings/ai", adminBearer, {
+      method: "PUT",
+      body: JSON.stringify({ provider: "openrouter", apiKey: "sk-or-never-sent", privacy: { providerOnly: ["azure"] } })
+    })
+    assert.equal(outside.status, 400)
+    assert.match((await outside.json()).error, /zero-data-retention/)
+  } finally {
+    openRouterTransport.fetch = realFetch
+  }
+})
+
+test("ai_calls: model calls are recorded with their feature and listed for admins only", async () => {
+  ai.setAuditSink(aiCallsTable(pool))
+  try {
+    const saved = await call("/api/settings/ai", adminBearer, {
+      method: "PUT",
+      body: JSON.stringify({ provider: "custom", model: "local-model", baseUrl: endpointUrl })
+    })
+    assert.equal(saved.status, 200)
+    await withAiContext({ userId: editorId, feature: "assistant" }, () => generateText({ model: ai.model, prompt: "a private question" }))
+    await recordAiCall(pool, {
+      userId: null, feature: "designer", sessionId: null, provider: "openrouter", model: "anthropic/claude-sonnet-5.5",
+      routedTo: "Google", inputTokens: 10, outputTokens: 2, cachedInputTokens: null, costUsd: 0.0001, zdr: true,
+      outcome: "error", error: "HTTP 404: no endpoints", durationMs: 12
+    })
+
+    const rows = await listAiCalls(pool, 10)
+    const mine = rows.find(r => r.feature === "assistant")!
+    assert.equal(mine.userId, editorId)
+    assert.equal(mine.userEmail, "editor@example.org")
+    assert.equal(mine.provider, "custom")
+    assert.equal(mine.model, "local-model")
+    assert.equal(mine.inputTokens, 1)
+    assert.equal(mine.outputTokens, 1)
+    assert.equal(mine.zdr, false)
+    assert.equal(mine.outcome, "ok")
+    assert.equal(rows[0].feature, "designer")
+    assert.equal(rows[0].costUsd, 0.0001)
+
+    // The table has no column that could hold prompt or response text
+    const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'ai_calls'")
+    assert.ok(columns.rows.every(c => !/prompt|message|response|content|text/.test(c.column_name)))
+    assert.ok(!JSON.stringify(rows).includes("a private question"))
+
+    assert.equal((await call("/api/settings/ai_calls", editorBearer)).status, 403)
+    const listed = await (await call("/api/settings/ai_calls?limit=1", adminBearer)).json()
+    assert.equal(listed.calls.length, 1)
+    assert.ok(listed.today.calls >= 2)
+    assert.ok(listed.today.failed >= 1)
+  } finally {
+    ai.setAuditSink(null)
+    await call("/api/settings/ai", adminBearer, { method: "DELETE" })
+  }
 })

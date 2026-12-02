@@ -90,7 +90,9 @@ import { parseItemQuery, STAC_CONFORMANCE, stacCollection, stacCollections, stac
 import { aiUsageToday, getAiLimits, parseAiLimits, saveAiLimits } from "./aiLimits.js"
 import { ACCOUNT_POLICY_KEY, getAccountPolicy, parseAccountPolicy, saveAccountPolicy } from "./accountPolicy.js"
 import { actorFields, auditWrite, logSecurityEvent, originFields } from "./securityLog.js"
-import { AiRuntime, aiSettingsView, buildModel, parseAiConfig, saveAiConfig, testModel } from "./aiSettings.js"
+import { AiRuntime, aiSettingsView, buildModel, effectiveModelId, parseAiConfig, saveAiConfig, testModel, zdrRequested } from "./aiSettings.js"
+import { aiCallTotalsToday, listAiCalls, withAiContext } from "./aiAudit.js"
+import { checkOpenRouterModel } from "./openRouterCatalog.js"
 import { SUPPORTED_LOCALES } from "@data-integrator/definitions"
 import { catalogTranslationStatus, startCatalogTranslation, translateDefinition, wrapDefinitionStrings } from "./localizeCatalog.js"
 import { createManagedUser, listUsers, resetPassword, setDisabled, setRole } from "./users.js"
@@ -434,6 +436,7 @@ async function route(
       ai: {
         provider: aiProvider,
         model: ai?.modelId ?? null,
+        zdr: ai?.current ? zdrRequested(ai.current) : false,
         ackRequired: hosted && !(await getAiAcknowledged(pool, user.id))
       }
     })
@@ -617,7 +620,9 @@ async function route(
     await setSetting(pool, LOCALES_KEY, locales)
     const added = locales.filter(l => !previous.includes(l))
     const catalogTranslation =
-      added.length > 0 && model ? startCatalogTranslation(pool, model, locales) : catalogTranslationStatus()
+      added.length > 0 && model
+        ? withAiContext({ userId: user.id, feature: "catalog_translation" }, () => startCatalogTranslation(pool, model, locales))
+        : catalogTranslationStatus()
     json(res, 200, { locales, added, catalogTranslation })
     return
   }
@@ -634,7 +639,10 @@ async function route(
       json(res, 503, { error: "AI features are off: an admin sets the model provider in Settings" })
       return
     }
-    json(res, 202, { catalogTranslation: startCatalogTranslation(pool, model, await getLocales(pool)) })
+    const locales = await getLocales(pool)
+    json(res, 202, {
+      catalogTranslation: withAiContext({ userId: user.id, feature: "catalog_translation" }, () => startCatalogTranslation(pool, model, locales))
+    })
     return
   }
 
@@ -673,6 +681,17 @@ async function route(
         json(res, 400, { error: err instanceof Error ? err.message : String(err) })
         return
       }
+      // An OpenRouter model id is checked against OpenRouter's public listings
+      // first: a clear "unknown model" or "no zero-retention host" message
+      // beats the provider's routing error
+      if (next.provider === "openrouter") {
+        const check = await checkOpenRouterModel(effectiveModelId(next), { zdr: next.privacy.zdr, providerOnly: next.privacy.providerOnly })
+        if (check.ok === false) {
+          json(res, 400, { error: check.message, code: "ai_model_rejected" })
+          return
+        }
+        if (check.ok === null) console.warn(`AI settings: ${check.message}; relying on the test request`)
+      }
       try {
         await testModel(buildModel(next, null))
       } catch (err) {
@@ -688,6 +707,21 @@ async function route(
       json(res, 200, aiSettingsView(ai, secretKey))
       return
     }
+  }
+
+  // Audit of recent model calls (no prompt text): admins only
+  if (pathname === "/api/settings/ai_calls") {
+    if (user.role !== "admin") {
+      json(res, 403, { error: "Only admins can read the AI call log" })
+      return
+    }
+    if (req.method !== "GET") {
+      json(res, 405, { error: "method not allowed" })
+      return
+    }
+    const limit = Number(searchParams.get("limit") ?? 100)
+    json(res, 200, { calls: await listAiCalls(pool, limit), today: await aiCallTotalsToday(pool) })
+    return
   }
 
   // Daily AI token caps: admins only
@@ -1622,7 +1656,8 @@ async function route(
     const definition = { ...row.rows[0].definition, name: { _base: locale, [locale]: name } }
     if (model) {
       try {
-        await translateDefinition(model, definition, await getLocales(pool))
+        const locales = await getLocales(pool)
+        await withAiContext({ userId: user.id, feature: "rename_translation" }, () => translateDefinition(model, definition, locales))
       } catch (err) {
         console.warn(`rename ${nameMatch[1]}: translation skipped: ${err instanceof Error ? err.message : String(err)}`)
       }

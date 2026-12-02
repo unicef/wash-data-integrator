@@ -59,6 +59,7 @@ import { BuilderService } from "./builder/drafts.js"
 import { basemapConfigFrom, BasemapProxy } from "./basemap.js"
 import { AppConfig, describeConfig, loadConfig } from "./config.js"
 import { AiRuntime } from "./aiSettings.js"
+import { aiCallsTable, withAiContext } from "./aiAudit.js"
 import { startScheduler } from "./scheduler.js"
 import { registerMissingRasters } from "./rasterSql.js"
 import { installLibraryEntry } from "./library.js"
@@ -381,7 +382,7 @@ async function main(): Promise<number> {
       }
       case "agent": {
         const target = process.argv[3]
-        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort)
+        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort, process.env, console.log, aiCallsTable(pool))
         if (!ai.configured()) {
           console.error("No AI provider is configured; an admin sets one in Settings, AI")
           return 1
@@ -540,7 +541,7 @@ async function main(): Promise<number> {
         // ceiling, so subset deployments find their languages present and
         // update detection stays quiet (canonical identity ignores
         // translations anyway). Rewrites each definition.json in place.
-        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort)
+        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort, process.env, console.log, aiCallsTable(pool))
         if (!ai.configured()) {
           console.error("No AI provider is configured; an admin sets one in Settings, AI")
           return 1
@@ -551,7 +552,7 @@ async function main(): Promise<number> {
         for (const id of (await readdir(root, { withFileTypes: true })).filter(e => e.isDirectory()).map(e => e.name)) {
           const file = path.join(root, id, "definition.json")
           const definition = wrapDefinitionStrings(JSON.parse(await readFile(file, "utf8")), "en")
-          const written = await translateDefinition(model, definition, targets)
+          const written = await withAiContext({ userId: null, feature: "cli_translation" }, () => translateDefinition(model, definition, targets))
           await writeFile(file, JSON.stringify(definition, null, 2) + "\n")
           console.log(`${id}: ${written} translations written`)
         }
@@ -577,7 +578,7 @@ async function main(): Promise<number> {
         })
         // The agents always exist and call through the runtime's model handle,
         // so an admin can switch the provider in Settings without a restart
-        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort)
+        const ai = await AiRuntime.load(pool, config.secretKey, config.agent.effort, process.env, console.log, aiCallsTable(pool))
         const model = ai.model
         const libraryPath = config.libraryPath
         const agent = AgentService.forDesigner(pool, { ...deps, model, skillsDir: skillsDir(libraryPath), libraryPath })

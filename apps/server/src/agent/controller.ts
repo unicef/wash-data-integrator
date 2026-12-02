@@ -1,5 +1,6 @@
 import { generateText, ModelMessage, ToolResultPart } from "ai"
 import pg from "pg"
+import { withAiContext } from "../aiAudit.js"
 import { AgentEventListener, AgentImplementation, SessionUsage, ToolOutcome } from "./types.js"
 
 /** Cap on a single tool result returned to the model. */
@@ -135,7 +136,11 @@ export class AgentSessionController<S> {
     controls?: LoopControls
   ): Promise<SessionStop> {
     try {
-      return await this.runSteps(sessionId, session, events, controls)
+      // Every model call in the loop, tool-internal ones included, is
+      // audited against this session's owner and agent kind
+      return await withAiContext({ userId: session.userId, feature: this.impl.kind, sessionId }, () =>
+        this.runSteps(sessionId, session, events, controls)
+      )
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       await this.save(sessionId, "paused", session, message).catch(() => {})
