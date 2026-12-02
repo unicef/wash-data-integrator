@@ -482,9 +482,9 @@ export class BuilderService {
     }
     const key = Object.keys(secrets).length > 0 ? this.secretKey() : null
     if (installed) {
-      // Deployment-owned fields stay as installed; the builder changes the recipe
+      // Deployment-owned fields stay as installed, and so does a copy's link to its original; the builder changes the recipe
       const owned: Record<string, unknown> = { ...definition }
-      for (const field of ["aoi", "trigger", "limits", "settingValues"] as const) {
+      for (const field of ["aoi", "trigger", "limits", "settingValues", "clonedFrom"] as const) {
         if (field in installed) owned[field] = installed[field]
         else delete owned[field]
       }

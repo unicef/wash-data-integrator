@@ -8,6 +8,7 @@ import pg from "pg"
 import { BandSpec, IntegrationDefinition } from "@data-integrator/definitions"
 import { TileRenderer } from "./tiles.js"
 import { ClientError, json, readJsonBody, sendFile } from "./http.js"
+import { CloneError, CloneFrom, cloneReadyToEnable, cloneSource, loadCloneOriginal } from "./clone.js"
 import { snapshotSources } from "./catalog.js"
 import { AgentService, MessageRejectedError, SessionAttachment, SessionDeleteRefusedError } from "./agent/service.js"
 import { saveDashboardSession } from "./agent/dashboard.js"
@@ -1345,6 +1346,37 @@ async function route(
     return
   }
 
+  // Clone: a copy of a library entry or an installed source for another area,
+  // installed paused and without a schedule as a new source of the editor's
+  const cloneMatch = pathname.match(/^\/api\/clone\/(library|source)\/([a-z][a-z0-9_]*)$/)
+  if (cloneMatch && (req.method === "GET" || req.method === "POST")) {
+    if (user.role === "viewer") {
+      json(res, 403, { error: "Viewers cannot clone sources" })
+      return
+    }
+    const from = cloneMatch[1] as CloneFrom
+    try {
+      if (req.method === "GET") {
+        const original = await loadCloneOriginal(pool, libraryPath, from, cloneMatch[2])
+        if (!original) {
+          json(res, 404, { error: from === "source" ? "unknown integration" : "unknown library entry" })
+          return
+        }
+        // What the form needs: the definition without its code, and the secret names the copy will ask for
+        const { code: _code, ...definition } = original.definition
+        void _code
+        json(res, 200, { from, origin: original.origin, version: original.version, definition, secrets: definition.secrets ?? [] })
+        return
+      }
+      const body = await readJsonBody(req)
+      json(res, 200, await cloneSource(pool, libraryPath, from, cloneMatch[2], body, user.id))
+    } catch (err) {
+      if (!(err instanceof CloneError)) throw err
+      json(res, err.status, { error: err.message })
+    }
+    return
+  }
+
   // Export: the definition is the whole integration, so sharing is one JSON
   // file. A concrete AOI stays home (deployment-owned) and the importer's
   // default applies; an explicit null (full extent) travels, since it is a
@@ -1467,6 +1499,11 @@ async function route(
     const body = await readJsonBody(req)
     if (typeof body.enabled !== "boolean") {
       json(res, 400, { error: "enabled must be a boolean" })
+      return
+    }
+    // A copy made with Clone is switched on only after it has run cleanly here
+    if (body.enabled && !(await cloneReadyToEnable(pool, enabledMatch[1]))) {
+      json(res, 409, { error: "Run this copy once, and let the run succeed, before switching it on." })
       return
     }
     const updated = await pool.query(
