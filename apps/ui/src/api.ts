@@ -1915,3 +1915,83 @@ export function applyConnectorUpdate(integrationId: string): Promise<{ version: 
     body: "{}"
   })
 }
+
+/** Where the Clone action reads its original from. */
+export type CloneFrom = "library" | "source"
+
+/** The original a Clone form starts from: its definition without code. */
+export interface CloneOriginal {
+  /** Library entry or installed source */
+  from: CloneFrom
+  /** A shipped or built library entry, or an installed source */
+  origin: "shipped" | "built" | "source"
+  /** Installed or built entry version; null for shipped entries */
+  version: number | null
+  /** The original's definition, code left out */
+  definition: Definition & {
+    description?: LocalizedString
+    aoi?: { bbox: [number, number, number, number]; countries?: string[] } | null
+    inputs?: Record<string, { kind: "table"; tableId: string } | { kind: "raster"; layerId: string }>
+    destinations: ({ kind: "table"; tableId: string; name?: LocalizedString } | { kind: "raster"; layerId: string; name?: LocalizedString })[]
+    settings?: Record<string, SettingSpec>
+    settingValues?: Record<string, SettingValue>
+    recipe?: unknown
+    clonedFrom?: ClonedFromInfo
+  }
+  /** Secret names the copy will declare without values */
+  secrets: string[]
+}
+
+/** A copy's link back to what it was cloned from. */
+export interface ClonedFromInfo {
+  /** Original id */
+  id: string
+  /** A shipped or built library entry, or an installed source */
+  origin: "shipped" | "built" | "source"
+  /** The original's version when cloned */
+  version: number | null
+  /** The area or country the copy is for */
+  area: string
+  /** When it was cloned (ISO) */
+  at: string
+  /** The code's destination ids to the copy's */
+  destinations: Record<string, string>
+}
+
+/** What the Clone form sends. */
+export interface CloneRequestBody {
+  /** New source id */
+  id: string
+  /** New display name */
+  name: string
+  /** Language the name is written in */
+  locale: string
+  /** The area or country the copy is for */
+  area: string
+  /** Area of interest; omitted keeps the original's, null is the full extent */
+  aoi?: { bbox: [number, number, number, number]; countries?: string[] } | null
+  /** Setting values by setting id */
+  settingValues?: Record<string, SettingValue>
+  /** Input id to the table or layer the copy reads */
+  inputs?: Record<string, string>
+  /** Original destination id to the copy's */
+  destinations?: Record<string, string>
+}
+
+/** Loads the original a Clone form starts from. */
+export function getCloneOriginal(from: CloneFrom, id: string): Promise<CloneOriginal> {
+  return request(`/api/clone/${from}/${id}`)
+}
+
+/** Makes the copy: a new paused source without a schedule. */
+export function cloneSource(
+  from: CloneFrom,
+  id: string,
+  body: CloneRequestBody
+): Promise<{ id: string; version: number; enabled: false; secretsToSet: string[]; destinations: Record<string, string> }> {
+  return request(`/api/clone/${from}/${id}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  })
+}

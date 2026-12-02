@@ -9655,6 +9655,447 @@
       "es": "",
       "mg": "",
       "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Only editors can clone sources.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Back to the source",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "the deployment default",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "the source's full extent",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "custom box",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Copy made",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "{0} is a copy of {1} for {2}. It is paused and has no schedule.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Set a value for {0} on the copy. Secret values are never copied from the original.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Open the copy and run it once with Run Now.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "When the run succeeds, resume it and set a schedule.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Open the copy",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Clone {0}",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Installed source",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Makes a copy for another area or country, as a new source of your own. The original stays as it is. The copy keeps the code and settings; secret values and uploaded files are not copied.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "The copy",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Which area it is for, and what it is called.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Not a single country",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Area or country it is for",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "e.g. Mozambique, or Lake Chilwa basin",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Id",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "The copy needs an id different from the original's.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Use lowercase letters, digits and underscores, starting with a letter.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Lowercase letters, digits and underscores. It cannot be changed later.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "The area the copy fetches data for.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Same as the original",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "The chosen country",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Same as the original: {0}.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "{0} {1}",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Everything the source covers.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Start from the original's values; change what differs for this area.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Data it reads",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Tables and layers from other sources, such as the area table places are matched against.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Area table",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Where it stores data",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "A table or layer belongs to one source, so the copy stores under its own ids.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "The copy stores its table under its own id: {0}.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "original: {0}",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Before it runs",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "What the copy does not take from the original.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Secrets: {0}. Set a value on the copy; values are never copied.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Schedule: off. The copy starts paused; run it once, and resume it after the run succeeds.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Uploaded files: not copied. Upload the files for this area on the copy.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Cloning…",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Clone",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Copy of {0} for {1}",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Make a copy for another area or country, as a new source of your own",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "This copy has run successfully. Resume it from the actions menu, then set a schedule.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "This copy is paused and has no schedule. Set any secrets it needs, run it once with Run Now, and resume it when the run succeeds.",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
+    },
+    {
+      "_base": "en",
+      "en": "Make a copy of this entry for another area or country, as a new source of your own",
+      "fr": "",
+      "pt": "",
+      "es": "",
+      "mg": "",
+      "sw": ""
     }
   ],
   "unused": [

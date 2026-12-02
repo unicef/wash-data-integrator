@@ -21,6 +21,7 @@ import { Library } from "./Library.js"
 import { HowItWorks } from "./HowItWorks.js"
 import { DesignStart } from "./DesignStart.js"
 import { BuilderPage } from "./builder/BuilderPage.js"
+import { ClonePage } from "./ClonePage.js"
 import { UserMenu } from "./UserMenu.js"
 import { allowHashChange } from "./navGuard.js"
 
@@ -71,6 +72,8 @@ interface Route {
   builderDraftId: string | null
   /** True on the page shown after signing out when sign-in goes through the EWS */
   signedOut: boolean
+  /** The Clone form's original (#/clone/library/<id> or #/clone/source/<id>); null elsewhere */
+  clone: { from: "library" | "source"; id: string } | null
 }
 
 /** Current location parsed from the hash. */
@@ -82,6 +85,7 @@ function parseHash(): Route {
   const dashboard = hash.match(/^#\/dashboard\/([a-z][a-z0-9_-]*)$/)
   const layer = hash.match(/^#\/layer\/([a-z][a-z0-9_]*)$/)
   const builder = hash.match(/^#\/builder(?:\/([0-9a-f-]{36}))?$/)
+  const clone = hash.match(/^#\/clone\/(library|source)\/([a-z][a-z0-9_]*)$/)
   return {
     sessionId: session ? session[1] : null,
     integrationId: integration ? integration[1] : null,
@@ -103,7 +107,8 @@ function parseHash(): Route {
     layerSessionId: layer ? new URLSearchParams(query ?? "").get("session") : null,
     builder: builder !== null,
     builderDraftId: builder?.[1] ?? null,
-    signedOut: hash === "#/signed-out"
+    signedOut: hash === "#/signed-out",
+    clone: clone ? { from: clone[1] as "library" | "source", id: clone[2] } : null
   }
 }
 
@@ -281,8 +286,8 @@ export function App() {
 
   const activeSection = route.tableId || route.layerId || route.data ? "data"
     : route.dashboardId || route.dashboards ? "dashboards"
-    : route.integrationId || route.integrations || route.designPrompt !== null || route.builder ? "integrations"
-    : route.library ? "library" : route.ask ? "ask"
+    : route.integrationId || route.integrations || route.designPrompt !== null || route.builder || route.clone?.from === "source" ? "integrations"
+    : route.library || route.clone?.from === "library" ? "library" : route.ask ? "ask"
     : route.sessionId || route.sessions || route.settings || route.settingsUsers || route.aiPrivacy || route.howItWorks ? null : "home"
   const canDesign = user.role !== "viewer"
   const refreshAi = () => void getMe().then(me => {
@@ -342,6 +347,8 @@ export function App() {
         <HowItWorks />
       ) : route.library ? (
         <Library user={user} installId={route.libraryInstall} />
+      ) : route.clone ? (
+        <ClonePage key={`${route.clone.from}/${route.clone.id}`} from={route.clone.from} originalId={route.clone.id} canDesign={canDesign} />
       ) : route.builder ? (
         <BuilderPage draftId={route.builderDraftId} canDesign={canDesign} isAdmin={user.role === "admin"} />
       ) : route.designPrompt !== null ? (

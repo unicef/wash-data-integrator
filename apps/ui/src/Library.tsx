@@ -438,6 +438,9 @@ export function Library({ user, installId }: LibraryProps) {
                     ) : entry.status !== "not_installed" ? (
                       <a href={`#/integration/${entry.id}`}>{T`Open Integration`} <span aria-hidden="true">→</span></a>
                     ) : <span className="dim">{statusLabels()[entry.status]}</span>}
+                    {canDesign && entry.builtStatus !== "proposed" && entry.builtStatus !== "rejected" && (
+                      <a href={`#/clone/library/${entry.id}`} title={T`Make a copy of this entry for another area or country, as a new source of your own`}>{T`Clone`}</a>
+                    )}
                     {canDesign && entry.origin === "built" && entry.builtStatus === "approved" && (
                       <a href={`/api/library/built/${entry.id}/export`} download title={T`Download this entry as a file another deployment can import`}>{T`Export`}</a>
                     )}

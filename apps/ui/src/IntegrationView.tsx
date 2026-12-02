@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  ClonedFromInfo,
   applyConnectorUpdate,
   CountryBox,
   createBuilderDraftFromIntegration,
@@ -228,6 +229,7 @@ export function IntegrationView({ integrationId, canDesign, isAdmin }: Integrati
   // A webhook-only integration has nothing to fetch: its data arrives in deliveries
   const canRebuild = canDesign && detail.status !== "draft" && !(trigger.webhook && !trigger.cron)
   const isBuilder = !!definition.recipe
+  const clonedFrom = (definition.clonedFrom ?? null) as ClonedFromInfo | null
   const connector = (definition.recipe as { connector?: string } | undefined)?.connector
   const noSchedule = isBuilder && !trigger.cron && !trigger.webhook && connector !== "upload"
   const latestRun = detail.runs.find(run => run.status === "succeeded")
@@ -246,6 +248,11 @@ export function IntegrationView({ integrationId, canDesign, isAdmin }: Integrati
             <span className="chip">{triggerLabel(definition.trigger as { cron?: string })}</span>
             {!detail.enabled && <span className="chip chip-paused">{T`paused`}</span>}
             <span className="dim">{detail.id}</span>
+            {clonedFrom && (
+              <span className="dim">
+                {T`Copy of ${<a href={clonedFrom.origin === "source" ? `#/integration/${clonedFrom.id}` : `#/library?install=${clonedFrom.id}`}>{clonedFrom.id}</a>} for ${clonedFrom.area}`}
+              </span>
+            )}
           </div>
         </div>
         <div className="list-head-actions">
@@ -277,6 +284,15 @@ export function IntegrationView({ integrationId, canDesign, isAdmin }: Integrati
                 onClick={() => void onPropose()}
               >
                 {T`Propose for library`}
+              </button>
+            ) : null}
+            {canDesign && detail.status !== "draft" ? (
+              <button
+                role="menuitem"
+                title={T`Make a copy for another area or country, as a new source of your own`}
+                onClick={() => { window.location.hash = `#/clone/source/${detail.id}` }}
+              >
+                {T`Clone`}
               </button>
             ) : null}
             {canDesign ? (
@@ -322,6 +338,13 @@ export function IntegrationView({ integrationId, canDesign, isAdmin }: Integrati
       </div>
       {error && <div className="error">{error}</div>}
       {notice && <p className="library-notice" role="status">{notice}</p>}
+      {canDesign && clonedFrom && !detail.enabled && (
+        <p className="library-notice" role="status">
+          {detail.runs.some(run => run.status === "succeeded")
+            ? T`This copy has run successfully. Resume it from the actions menu, then set a schedule.`
+            : T`This copy is paused and has no schedule. Set any secrets it needs, run it once with Run Now, and resume it when the run succeeds.`}
+        </p>
+      )}
       {canDesign && detail.connectorUpdate && (
         <div className="panel integration-notice" role="status">
           <span className="grow">{T`Update available: this source's connector has a newer version. Your settings, schedule and area stay as they are.`}</span>
