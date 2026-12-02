@@ -39,17 +39,24 @@ export function ensureAiAck(): Promise<boolean> {
   })
 }
 
-/** What each AI request can carry, and what it never does. */
+/** What each AI request can carry, what it never does, and how the provider must treat it. */
 export function AiDataSent() {
   return (
     <>
       <ul>
-        <li>{T`your messages`}</li>
+        <li>{T`your questions and messages`}</li>
         <li>{T`table and column names, and the deployment's area of interest`}</li>
-        <li>{T`SQL and samples of query results`}</li>
-        <li>{T`integration code and run logs`}</li>
+        <li>{T`sample rows: a few rows from uploaded files and from query results`}</li>
+        <li>{T`SQL, integration code and run logs`}</li>
       </ul>
-      <p>{T`Passwords, API keys, and stored secret values are never sent.`}</p>
+      <p>{T`Passwords, API keys, and stored secret values are never sent. Scheduled runs never call the model.`}</p>
+      {info?.provider === "openrouter" && (
+        <p>
+          {info.zdr
+            ? T`OpenRouter passes each request only to model hosts that keep no copy of it after answering (zero data retention) and do not train on it.`
+            : T`Zero data retention is turned off on this deployment, so the model host's own retention terms apply.`}
+        </p>
+      )}
     </>
   )
 }

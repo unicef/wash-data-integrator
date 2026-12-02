@@ -293,8 +293,24 @@ export interface AiInfo {
   provider: "openrouter" | "anthropic" | "custom" | null
   /** Model id in use; null when AI is off */
   model: string | null
+  /** True when requests go through OpenRouter with strict zero data retention */
+  zdr: boolean
   /** True until this user acknowledges the external-provider data notice */
   ackRequired: boolean
+}
+
+/** OpenRouter data protection settings (admins). */
+export interface AiPrivacySettings {
+  /** Strict zero data retention: only hosts that keep no prompts or responses */
+  zdr: boolean
+  /** Refuse hosts that may store or train on requests */
+  denyDataCollection: boolean
+  /** OpenRouter provider slugs allowed; empty allows any that pass the other rules */
+  providerOnly: string[]
+  /** Anthropic explicit prompt-cache directive and its lifetime */
+  promptCache: "off" | "5m" | "1h"
+  /** Send the cache directive even while zero retention is on */
+  allowCachingWithZdr: boolean
 }
 
 /** Model provider kinds an admin can choose. */
@@ -314,6 +330,10 @@ export interface AiSettings {
   canStoreKeys: boolean
   /** Default model per hosted provider */
   defaults: { openrouter: string; anthropic: string }
+  /** OpenRouter data protection in force */
+  privacy: AiPrivacySettings
+  /** Privacy defaults */
+  privacyDefaults: AiPrivacySettings
 }
 
 /** Reads the AI settings (admins). */
@@ -326,7 +346,13 @@ export function getAiSettings(): Promise<AiSettings> {
  * refuses settings the provider does not answer. A blank key keeps the saved
  * one when the provider and endpoint are unchanged.
  */
-export function saveAiSettings(body: { provider: AiProviderKind; model: string; baseUrl: string; apiKey: string }): Promise<AiSettings> {
+export function saveAiSettings(body: {
+  provider: AiProviderKind
+  model: string
+  baseUrl: string
+  apiKey: string
+  privacy?: AiPrivacySettings
+}): Promise<AiSettings> {
   return request("/api/settings/ai", {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -337,6 +363,57 @@ export function saveAiSettings(body: { provider: AiProviderKind; model: string; 
 /** Turns AI off and forgets the saved key (admins). */
 export function clearAiSettings(): Promise<AiSettings> {
   return request("/api/settings/ai", { method: "DELETE" })
+}
+
+/** One model call in the audit log; it never holds prompt or response text. */
+export interface AiCall {
+  /** Row id */
+  id: number
+  /** When the call finished, ISO 8601 */
+  at: string
+  /** Caller; null for command-line and background work */
+  userId: string | null
+  /** Caller's email when the account still exists */
+  userEmail: string | null
+  /** Feature or agent: designer, assistant, dashboard, catalog_translation… */
+  feature: string
+  /** Agent session, when there is one */
+  sessionId: string | null
+  /** Provider kind */
+  provider: string
+  /** Model id requested */
+  model: string
+  /** Host that served the call, as OpenRouter reports it */
+  routedTo: string | null
+  /** Input tokens */
+  inputTokens: number | null
+  /** Output tokens */
+  outputTokens: number | null
+  /** Input tokens read from a cache */
+  cachedInputTokens: number | null
+  /** Cost in USD as OpenRouter reports it */
+  costUsd: number | null
+  /** True when zero data retention was requested */
+  zdr: boolean
+  /** ok or error */
+  outcome: "ok" | "error"
+  /** Short failure reason */
+  error: string | null
+  /** Wall time in milliseconds */
+  durationMs: number
+}
+
+/** Recent calls plus today's totals. */
+export interface AiCallsView {
+  /** Newest first */
+  calls: AiCall[]
+  /** Since midnight UTC */
+  today: { calls: number; failed: number; tokens: number; costUsd: number }
+}
+
+/** Reads the most recent model calls (admins). */
+export function getAiCalls(limit = 100): Promise<AiCallsView> {
+  return request(`/api/settings/ai_calls?limit=${limit}`)
 }
 
 /** Daily AI token caps; null means no cap. */

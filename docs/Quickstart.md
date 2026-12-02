@@ -90,16 +90,46 @@ per deployment per UTC day.
 ### Choosing a model
 
 The Model field depends on the provider: an OpenRouter model id (default
-`openai/gpt-6.1-sol`), an Anthropic model id (default `claude-opus-5-5`), or,
-for a custom endpoint, the model name it serves (required). Recommended:
+`anthropic/claude-sonnet-5.5`), an Anthropic model id (default
+`claude-opus-5-5`), or, for a custom endpoint, the model name it serves
+(required). For OpenRouter, saving checks the id against OpenRouter's public
+model list (`GET https://openrouter.ai/api/v1/models`, no key needed) and
+refuses an unknown id, a model without tool calling, or, with zero data
+retention on, a model that no zero-retention host serves. Recommended:
 
-- `openai/gpt-6.1-sol`, the OpenRouter default. Runs at medium reasoning
-  effort; `AGENT_EFFORT` raises or lowers it, and higher effort costs more.
-- `anthropic/claude-opus-5.5` on OpenRouter, or `claude-opus-5-5` with the
-  Anthropic provider (its default). On OpenRouter, Anthropic models get prompt
-  caching automatically, which cuts the cost of long sessions.
-- `openai/gpt-6.1-terra`, the cheaper option, for routine integrations and
-  Explore questions.
+- `anthropic/claude-sonnet-5.5`, the OpenRouter default. Served with zero
+  data retention by Amazon Bedrock and Google Vertex, so one host can stand
+  in for the other. Runs at medium reasoning effort; `AGENT_EFFORT` raises or
+  lowers it, and higher effort costs more. The default is one line,
+  `DEFAULT_MODELS` in `apps/server/src/aiSettings.ts`.
+- `anthropic/claude-opus-5.5` on OpenRouter for the hardest integrations, or
+  `claude-opus-5-5` with the Anthropic provider (its default; the direct
+  Anthropic API is not a zero-retention route through OpenRouter).
+- `openai/gpt-6.1-terra` or `anthropic/claude-haiku-5.5`, cheaper options
+  for routine integrations and Explore questions (zero retention through
+  Azure, and Bedrock or Vertex).
+
+### Data protection on OpenRouter
+
+Every OpenRouter request carries provider preferences: `zdr: true` (only
+endpoints that keep no prompts or answers), `data_collection: "deny"`,
+`require_parameters: true`, and, when set, an `only` allowlist of host slugs
+such as `amazon-bedrock` or `google-vertex`. Admins change these under
+Settings, AI features, Data protection on OpenRouter; zero retention and
+deny are on by default. Request preferences can only add to the OpenRouter
+account's own privacy settings, so also turn on zero data retention for all
+models and the training opt-out in the account, and leave prompt logging off.
+
+Anthropic models on OpenRouter take an explicit prompt-cache directive (off,
+5 minutes or 1 hour; 1 hour by default). With zero retention on, the
+directive is not sent unless "Allow prompt caching while zero data retention
+is on" is ticked, because it is not confirmed that every zero-retention host
+treats a one-hour cache as non-retention. Long sessions cost more without it.
+
+Each model call is recorded in `app.ai_calls` (time, user, feature, model,
+host, tokens, the cost OpenRouter reports, the zero-retention flag and the
+outcome; no prompt text). Admins see the latest calls under Settings, AI
+features, Recent AI calls, or from `GET /api/settings/ai_calls?limit=100`.
 
 For a self-hosted model, use a custom endpoint: any OpenAI-compatible server
 works. The designer's work is long, tool-heavy sessions, so a model needs
