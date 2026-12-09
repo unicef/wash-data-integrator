@@ -1191,7 +1191,10 @@ async function route(
       json(res, 503, { error: "no raster store is configured" })
       return
     }
-    json(res, 200, { values: await zonalMeans({ pool, store }, snapshotId, table, level, bandIndex + 1) })
+    const values = await zonalMeans({ pool, store }, snapshotId, table, level, bandIndex + 1, {
+      nodata: bands[bandIndex].nodata
+    })
+    json(res, 200, { values })
     return
   }
 

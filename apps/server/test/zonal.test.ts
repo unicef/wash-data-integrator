@@ -14,7 +14,7 @@ import { migrate } from "../src/migrations.js"
 import { RasterStore } from "../src/rasterStore.js"
 import { createApiServer } from "../src/server.js"
 import { TileRenderer } from "../src/tiles.js"
-import { zonalMeans } from "../src/zonal.js"
+import { MAX_WINDOW_PIXELS, zonalMeans } from "../src/zonal.js"
 import { startTestDb, TestDb } from "./helpers/pg.js"
 
 const execFileP = promisify(execFile)
@@ -34,6 +34,8 @@ const MERCATOR = "55555555-5555-5555-5555-555555555555"
 const MANY = "66666666-6666-6666-6666-666666666666"
 /** A snapshot whose only file is missing from the store */
 const BROKEN = "77777777-7777-7777-7777-777777777777"
+/** PLAIN's values in a file with no nodata tag, of layer zn, whose band declares nodata 3 */
+const UNTAGGED = "88888888-8888-8888-8888-888888888888"
 
 const ROWS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
 const HOLE_ROWS = [[-1, -9999, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
@@ -55,7 +57,8 @@ async function writeRaster(
   relPath: string,
   rows: number[][],
   origin: { x: number; y: number; cell: number },
-  srs: string
+  srs: string,
+  nodataTag = true
 ): Promise<void> {
   const abs = store.absolute(relPath)
   await mkdir(path.dirname(abs), { recursive: true })
@@ -66,19 +69,23 @@ async function writeRaster(
     `xllcorner ${origin.x}`,
     `yllcorner ${origin.y}`,
     `cellsize ${origin.cell}`,
-    "NODATA_value -1"
+    ...(nodataTag ? ["NODATA_value -1"] : [])
   ]
   await writeFile(asc, [...header, ...rows.map(r => r.join(" "))].join("\n") + "\n")
   await execFileP("gdal_translate", ["-q", "-of", "GTiff", "-ot", "Float32", "-a_srs", srs, asc, abs])
   await rm(asc, { force: true })
 }
 
-/** Registers a promoted snapshot of layer zl and its files. */
-async function addSnapshot(id: string, files: { path: string; bbox: [number, number, number, number] }[]) {
+/** Registers a promoted snapshot of a layer (zl by default) and its files. */
+async function addSnapshot(
+  id: string,
+  files: { path: string; bbox: [number, number, number, number] }[],
+  layerId = "zl"
+) {
   await pool.query(
     `INSERT INTO app.raster_snapshots (id, layer_id, observed_at, footprint, crs, bands, run_id, status)
-     VALUES ($1, 'zl', '2026-08-01T00:00:00Z', ST_MakeEnvelope(0, 0, 4, 4, 4326), 'EPSG:4326', '["v"]', $2, 'promoted')`,
-    [id, runId]
+     VALUES ($1, $3, '2026-08-01T00:00:00Z', ST_MakeEnvelope(0, 0, 4, 4, 4326), 'EPSG:4326', '["v"]', $2, 'promoted')`,
+    [id, runId, layerId]
   )
   for (const [ordinal, file] of files.entries()) {
     await pool.query(
@@ -130,6 +137,11 @@ before(async () => {
      VALUES ('zl', 'zl_int', '{"_base": "en", "en": "Zonal"}', 'time-series',
              '[{"id": "v", "name": {"_base": "en", "en": "V"}, "nodata": -1}]')`
   )
+  await pool.query(
+    `INSERT INTO app.raster_layers (id, integration_id, name, temporality, bands)
+     VALUES ('zn', 'zl_int', '{"_base": "en", "en": "Declared nodata"}', 'time-series',
+             '[{"id": "v", "name": {"_base": "en", "en": "V"}, "nodata": 3}]')`
+  )
   const run = await pool.query(
     `INSERT INTO app.runs (integration_id, trigger, status) VALUES ('zl_int', 'manual', 'succeeded') RETURNING id`
   )
@@ -140,6 +152,7 @@ before(async () => {
   await writeRaster("zl/holes.tif", HOLE_ROWS, unit, "EPSG:4326")
   await writeRaster("zl/left.tif", ROWS.map(r => r.slice(0, 2)), unit, "EPSG:4326")
   await writeRaster("zl/right.tif", ROWS.map(r => r.slice(2)), { x: 2, y: 0, cell: 1 }, "EPSG:4326")
+  await writeRaster("zn/untagged.tif", ROWS, unit, "EPSG:4326", false)
   await writeRaster("zl/merc.tif", ROWS, { x: 0, y: 0, cell: 100_000 }, "EPSG:3857")
   const many: number[][] = []
   for (let r = 0; r < 15; r++) many.push(Array.from({ length: 20 }, (_, c) => r * 20 + c + 1))
@@ -153,6 +166,7 @@ before(async () => {
   ])
   await addSnapshot(MERCATOR, [{ path: "zl/merc.tif", bbox: [0, 0, mercatorLon(400_000), mercatorLat(400_000)] }])
   await addSnapshot(MANY, [{ path: "zl/many.tif", bbox: [100, 0, 120, 15] }])
+  await addSnapshot(UNTAGGED, [{ path: "zn/untagged.tif", bbox: [0, 0, 4, 4] }], "zn")
   await addSnapshot(BROKEN, [{ path: "zl/missing.tif", bbox: [0, 0, 4, 4] }])
 
   await pool.query(
@@ -235,6 +249,44 @@ test("nodata and values at or below -9000 are left out", async () => {
   // Left half without 1 and 2: 5,6,9,10,13,14
   assert.deepEqual(values.LEFT, { mean: 9.5, pixels: 6 })
   assert.deepEqual(values.RIGHT, { mean: 9.5, pixels: 8 })
+})
+
+test("the nodata a layer declares is left out when the file has no nodata tag", async () => {
+  // Without the declared value the file has no nodata: the right half is plain
+  const raw = await zonalMeans(deps(), UNTAGGED, "test_admin_areas", 1, 1)
+  assert.deepEqual(raw.RIGHT, { mean: 9.5, pixels: 8 })
+  // The right half without 3: 4, 7, 8, 11, 12, 15, 16
+  const right = { mean: 73 / 7, pixels: 7 }
+  const declared = await zonalMeans(deps(), UNTAGGED, "test_admin_areas", 1, 1, { nodata: 3 })
+  assert.deepEqual(declared.RIGHT, right)
+  assert.deepEqual(declared.LEFT, { mean: 7.5, pixels: 8 })
+
+  // The endpoint passes the band's declared nodata (3 on layer zn)
+  const res = await fetch(
+    `${base}/api/layers/zn/zonal?snapshot=${UNTAGGED}&table=test_admin_areas&level=1&band=v`,
+    { headers: { cookie } }
+  )
+  assert.equal(res.status, 200)
+  assert.deepEqual((await res.json()).values.RIGHT, right)
+})
+
+test("an area window over the pixel limit is refused with 400 before the window is read", async () => {
+  assert.equal(MAX_WINDOW_PIXELS, 50_000_000)
+  // Level 2 covers the whole 4x4 grid: 16 pixels
+  const commands: string[] = []
+  await assert.rejects(
+    zonalMeans(deps(), PLAIN, "test_admin_areas", 2, 1, { maxPixels: 15, onCommand: c => commands.push(c) }),
+    (err: Error & { status?: number }) => {
+      assert.equal(err.status, 400)
+      assert.match(err.message, /too large for this layer's resolution: 16 pixels, the limit is 15/)
+      return true
+    }
+  )
+  assert.ok(commands.includes("gdalinfo"), commands.join(","))
+  assert.ok(!commands.includes("gdal_rasterize") && !commands.includes("gdal_translate"), commands.join(","))
+  // At the limit it runs
+  const atLimit = await zonalMeans(deps(), PLAIN, "test_admin_areas", 2, 1, { maxPixels: 16 })
+  assert.deepEqual(atLimit, { L2: { mean: 8.5, pixels: 16 } })
 })
 
 test("a polygon with no pixel centre inside gives pixels 0 and mean null", async () => {

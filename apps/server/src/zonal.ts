@@ -14,9 +14,11 @@
  * area.
  *
  * A pixel counts for an area when its centre falls inside the polygon (the
- * gdal_rasterize default). Band nodata, NaN and values at or below -9000 (the
- * fill values sources use for "no data") are left out. Areas with no pixel
- * come back as pixels 0, mean null.
+ * gdal_rasterize default). The file's band nodata, the nodata the layer
+ * declares for the band, NaN and values at or below -9000 (the fill values
+ * sources use for "no data") are left out. Areas with no pixel come back as
+ * pixels 0, mean null. A window over MAX_WINDOW_PIXELS is refused before any
+ * of it is read.
  */
 
 import { execFile } from "node:child_process"
@@ -57,6 +59,26 @@ const GDAL_TIMEOUT_MS = 60_000
 /** Zonal computations allowed at once (the server has 2 CPUs); further ones queue. */
 const MAX_CONCURRENT = 2
 
+/**
+ * Most pixels one computation may read (the areas' window on the raster's
+ * grid). The window is written to temp files at about 16 bytes a pixel, and
+ * two computations can run at once on a shared server.
+ */
+export const MAX_WINDOW_PIXELS = 50_000_000
+
+/** Options of a zonal computation. */
+export interface ZonalOptions {
+  /**
+   * The nodata the layer declares for the band: left out as well as the
+   * file's own nodata (files often carry no nodata tag)
+   */
+  nodata?: number | null
+  /** Window size limit in pixels (default MAX_WINDOW_PIXELS) */
+  maxPixels?: number
+  /** Called with each GDAL tool's name before it runs (timing, tests) */
+  onCommand?: (command: string) => void
+}
+
 /** Rows of the window read from disk at a time, so memory stays bounded on large windows. */
 const CHUNK_PIXELS = 1 << 20
 
@@ -82,7 +104,7 @@ function release(): void {
 }
 
 /** Runs one GDAL tool with the timeout; a failure names the tool and its first error line. */
-async function gdal(command: string, args: string[]): Promise<string> {
+async function runGdal(command: string, args: string[]): Promise<string> {
   try {
     const { stdout } = await execFileP(command, args, {
       timeout: GDAL_TIMEOUT_MS,
@@ -151,8 +173,14 @@ function parseNodata(value: unknown): number | null {
 export async function zonalMeansFromFiles(
   areas: ZonalArea[],
   files: string[],
-  bandIndex: number
+  bandIndex: number,
+  options: ZonalOptions = {}
 ): Promise<Record<string, ZonalValue>> {
+  const maxPixels = options.maxPixels ?? MAX_WINDOW_PIXELS
+  const gdal = (command: string, args: string[]) => {
+    options.onCommand?.(command)
+    return runGdal(command, args)
+  }
   // One zone id per distinct pcode, 1..n (0 is "no area")
   const pcodes: string[] = []
   const zoneOf = new Map<string, number>()
@@ -192,7 +220,12 @@ export async function zonalMeansFromFiles(
     if (rx !== 0 || ry !== 0 || !(px > 0) || !(py < 0)) throw new Error("the raster is not a north-up grid")
     const band = (info.bands ?? [])[bandIndex - 1]
     if (!band) throw new Error(`the raster has no band ${bandIndex}`)
-    const nodata = parseNodata(band.noDataValue)
+    // Values to leave out: the file's nodata and the layer's declared one,
+    // each also as rounded to float32 (the precision most files store)
+    const skip: number[] = []
+    for (const value of [parseNodata(band.noDataValue), options.nodata ?? null]) {
+      if (value != null && Number.isFinite(value)) skip.push(value, Math.fround(value))
+    }
     const wkt: string = info.coordinateSystem?.wkt ?? ""
 
     // The areas, with a zone id each, in the raster's CRS
@@ -224,6 +257,13 @@ export async function zonalMeansFromFiles(
     const w = col1 - col0
     const h = row1 - row0
     if (w <= 0 || h <= 0) return result()
+    if (w * h > maxPixels) {
+      throw new ClientError(
+        400,
+        `This area is too large for this layer's resolution: ${(w * h).toLocaleString("en-US")} pixels, ` +
+          `the limit is ${maxPixels.toLocaleString("en-US")}`
+      )
+    }
     const te = [x0 + col0 * px, y0 + row1 * py, x0 + col1 * px, y0 + row0 * py].map(String)
 
     // Zone ids and band values on the same w x h grid, as raw binaries
@@ -250,7 +290,6 @@ export async function zonalMeansFromFiles(
       const chunk = Math.max(w, Math.floor(CHUNK_PIXELS / w) * w)
       const zoneBuf = Buffer.alloc(chunk * 4)
       const valueBuf = Buffer.alloc(chunk * 8)
-      const nodataSingle = nodata == null ? null : Math.fround(nodata)
       for (let start = 0; start < total; start += chunk) {
         const n = Math.min(chunk, total - start)
         await zoneFile.read(zoneBuf, 0, n * 4, start * 4)
@@ -260,7 +299,7 @@ export async function zonalMeansFromFiles(
           if (zone <= 0 || zone > pcodes.length) continue
           const v = valueBuf.readDoubleLE(i * 8)
           if (Number.isNaN(v) || v <= FILL_THRESHOLD) continue
-          if (nodata != null && (v === nodata || v === nodataSingle)) continue
+          if (skip.includes(v)) continue
           sums[zone] += v
           counts[zone]++
         }
@@ -278,15 +317,18 @@ export async function zonalMeansFromFiles(
 
 /**
  * Averages one band of a registered snapshot over every area of the given
- * level. bandIndex is 1-based. Throws ClientError(400) when the table is not
- * an existing data.<prefix>_admin_areas table.
+ * level. bandIndex is 1-based; options.nodata is the band's declared nodata.
+ * Throws ClientError(400) when the table is not an existing
+ * data.<prefix>_admin_areas table, or when the areas cover more pixels than
+ * the limit.
  */
 export async function zonalMeans(
   deps: { pool: pg.Pool; store: RasterStore },
   snapshotId: string,
   table: string,
   level: number,
-  bandIndex: number
+  bandIndex: number,
+  options: ZonalOptions = {}
 ): Promise<Record<string, ZonalValue>> {
   if (!ADMIN_AREAS_TABLE.test(table)) throw new ClientError(400, `"${table}" is not an admin areas table`)
   const exists = await deps.pool.query(
@@ -309,5 +351,5 @@ export async function zonalMeans(
     geometry: r.geojson ? JSON.parse(r.geojson) : null
   }))
   const sources = await snapshotSources(deps.pool, snapshotId)
-  return zonalMeansFromFiles(areas, sources.map(s => deps.store.absolute(s.path)), bandIndex)
+  return zonalMeansFromFiles(areas, sources.map(s => deps.store.absolute(s.path)), bandIndex, options)
 }
