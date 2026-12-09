@@ -10,6 +10,10 @@
     "mg": "Tondro haintany SPI-3 an'ny Copernicus GDO",
     "sw": "Kielezo cha ukame cha Copernicus GDO SPI-3"
   },
+  "aoi": {
+    "bbox": [-0.5, -27.0, 88.5, 38.6],
+    "countries": ["AFG", "AGO", "ERI", "ETH", "IRQ", "KEN", "MWI", "MOZ", "NPL", "NER", "SOM", "TGO", "TCD", "ZMB"]
+  },
   "limits": {
     "cpus": 2,
     "memoryMb": 2048,

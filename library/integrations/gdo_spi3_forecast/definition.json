@@ -10,6 +10,10 @@
     "mg": "Vinavina Copernicus GDO SPI-3 momba ny haintany sy ny toe-javatra mando",
     "sw": "Utabiri wa Copernicus GDO SPI-3 wa ukame na hali ya unyevunyevu"
   },
+  "aoi": {
+    "bbox": [-0.5, -27.0, 88.5, 38.6],
+    "countries": ["AFG", "AGO", "ERI", "ETH", "IRQ", "KEN", "MWI", "MOZ", "NPL", "NER", "SOM", "TGO", "TCD", "ZMB"]
+  },
   "limits": {
     "cpus": 1,
     "memoryMb": 1024,

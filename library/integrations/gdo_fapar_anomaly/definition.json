@@ -47,6 +47,10 @@
   "trigger": {
     "cron": "0 6 3,13,23 * *"
   },
+  "aoi": {
+    "bbox": [-0.5, -27.0, 88.5, 38.6],
+    "countries": ["AFG", "AGO", "ERI", "ETH", "IRQ", "KEN", "MWI", "MOZ", "NPL", "NER", "SOM", "TGO", "TCD", "ZMB"]
+  },
   "limits": {
     "cpus": 2,
     "memoryMb": 4096,
