@@ -10,6 +10,7 @@ import { TileRenderer } from "./tiles.js"
 import { ClientError, json, readJsonBody, sendFile } from "./http.js"
 import { CloneError, CloneFrom, cloneReadyToEnable, cloneSource, loadCloneOriginal } from "./clone.js"
 import { snapshotSources } from "./catalog.js"
+import { zonalMeans } from "./zonal.js"
 import { AgentService, MessageRejectedError, SessionAttachment, SessionDeleteRefusedError } from "./agent/service.js"
 import { saveDashboardSession } from "./agent/dashboard.js"
 import { getIntegration, getTableRows, listIntegrations, listIntegrationVersions } from "./integrations.js"
@@ -1153,6 +1154,40 @@ async function route(
     const value =
       sampled == null || (nodata != null && Number.isFinite(nodata) && sampled === nodata) ? null : sampled
     json(res, 200, { value })
+    return
+  }
+
+  // Mean of a snapshot band over each area of a data.<prefix>_admin_areas level
+  const zonalMatch = pathname.match(/^\/api\/layers\/([a-z][a-z0-9_]*)\/zonal$/)
+  if (zonalMatch && req.method === "GET") {
+    const snapshotId = searchParams.get("snapshot")
+    const table = searchParams.get("table")
+    const levelParam = searchParams.get("level")
+    const level = Number(levelParam)
+    if (!snapshotId || !UUID.test(snapshotId) || !table || !levelParam || !Number.isInteger(level) || level < 0) {
+      json(res, 400, { error: "snapshot, table, and level are required" })
+      return
+    }
+    const session = searchParams.get("session")
+    const snapshot = await pool.query(
+      `SELECT l.bands FROM app.raster_snapshots s
+       JOIN app.raster_layers l ON l.id = s.layer_id
+       WHERE s.id = $1 AND s.layer_id = $2
+         AND ${session ? "l.session_id = $3" : "l.session_id IS NULL"}`,
+      session ? [snapshotId, zonalMatch[1], session] : [snapshotId, zonalMatch[1]]
+    )
+    if (snapshot.rows.length === 0) {
+      json(res, 404, { error: "unknown snapshot" })
+      return
+    }
+    const bands = snapshot.rows[0].bands as BandSpec[]
+    const bandId = searchParams.get("band")
+    const bandIndex = bandId ? bands.findIndex(b => b.id === bandId) : 0
+    if (!bands[bandIndex]) {
+      json(res, 404, { error: `unknown band "${bandId}"` })
+      return
+    }
+    json(res, 200, { values: await zonalMeans(pool, snapshotId, table, level, bandIndex + 1) })
     return
   }
 
