@@ -62,12 +62,21 @@ export async function zonalMeans(
        stats AS (
          SELECT ar.pcode, avg(v) AS mean, count(v) AS pixels
          FROM areas ar
-         -- A tile that only touches the area along an edge holds no pixel
-         -- centre inside it, yet ST_Clip returns its edge column; skip it
          JOIN data.rasters r ON r.snapshot_id = $1
            AND ST_Intersects(ST_ConvexHull(r.rast), ar.geom)
-           AND NOT ST_Touches(ST_ConvexHull(r.rast), ar.geom)
-         CROSS JOIN LATERAL unnest(ST_DumpValues(ST_Clip(r.rast, $3, ar.geom, true), 1, true)) AS v
+         -- ST_Clip intersects the area with the tile, and where the area's
+         -- boundary runs along the tile's top or left edge that intersection
+         -- holds a line, whose pixels GDAL burns in. Clip with only the
+         -- polygon part of the intersection instead. A tile the area merely
+         -- touches leaves no polygon part and is skipped, which also avoids
+         -- ST_Clip on an empty geometry.
+         CROSS JOIN LATERAL (
+           SELECT x.geom FROM (
+             SELECT ST_CollectionExtract(ST_Intersection(ar.geom, ST_Envelope(r.rast)), 3) AS geom
+           ) x
+           WHERE NOT ST_IsEmpty(x.geom)
+         ) part
+         CROSS JOIN LATERAL unnest(ST_DumpValues(ST_Clip(r.rast, $3, part.geom, true), 1, true)) AS v
          WHERE v IS NOT NULL AND v > $4 AND v <> 'NaN'
          GROUP BY ar.pcode
        )

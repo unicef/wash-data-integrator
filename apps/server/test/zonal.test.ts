@@ -24,6 +24,8 @@ const PLAIN = "22222222-2222-2222-2222-222222222222"
 const HOLES = "33333333-3333-3333-3333-333333333333"
 /** PLAIN as an out-db raster over a GeoTIFF, the way promoted snapshots register */
 const OUTDB = "44444444-4444-4444-4444-444444444444"
+/** PLAIN as one 4x4 tile */
+const SINGLE = "55555555-5555-5555-5555-555555555555"
 
 let db: TestDb
 let pool: pg.Pool
@@ -32,8 +34,8 @@ let base: string
 let cookie: string
 let storeDir: string
 
-/** Registers a 4x4 EPSG:4326 snapshot, split into 2x2 tiles so means span tiles. */
-async function addSnapshot(id: string, values: number[][], runId: string) {
+/** Registers a 4x4 EPSG:4326 snapshot, by default in 2x2 tiles so means span tiles. */
+async function addSnapshot(id: string, values: number[][], runId: string, tileSize = 2) {
   await pool.query(
     `INSERT INTO app.raster_snapshots (id, layer_id, observed_at, footprint, crs, bands, run_id, status)
      VALUES ($1, 'zl', '2026-08-01T00:00:00Z',
@@ -49,9 +51,9 @@ async function addSnapshot(id: string, values: number[][], runId: string) {
                 ST_AddBand(ST_MakeEmptyRaster(4, 4, 0, 4, 1, -1, 0, 0, 4326), '32BF'::text, 0::float8, -1::float8),
                 1, 1, 1, $2::float8[][]
               ),
-              2, 2
+              $3::int, $3::int
             )`,
-    [id, values]
+    [id, values, tileSize]
   )
 }
 
@@ -79,6 +81,7 @@ before(async () => {
   const runId = run.rows[0].id
   await addSnapshot(PLAIN, [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], runId)
   await addSnapshot(HOLES, [[-1, -9999, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], runId)
+  await addSnapshot(SINGLE, [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], runId, 4)
 
   // PostGIS writes the GeoTIFF (no host GDAL needed); the file sits under
   // tmpdir, which the test database container mounts at the same path
@@ -120,7 +123,14 @@ before(async () => {
        ('RIGHT', 'Right', 1, NULL, ST_GeomFromText('MULTIPOLYGON(((2 0, 4 0, 4 4, 2 4, 2 0)))', 4326)),
        ('TINY',  'Tiny',  1, NULL, ST_GeomFromText('POLYGON((2.6 0.6, 2.9 0.6, 2.9 0.9, 2.6 0.9, 2.6 0.6))', 4326)),
        ('AWAY',  'Away',  1, NULL, ST_GeomFromText('POLYGON((50 50, 51 50, 51 51, 50 51, 50 50))', 4326)),
-       ('L2',    'Whole', 2, 'LEFT', ST_GeomFromText('POLYGON((0 0, 4 0, 4 4, 0 4, 0 0))', 4326))`
+       ('L2',    'Whole', 2, 'LEFT', ST_GeomFromText('POLYGON((0 0, 4 0, 4 4, 0 4, 0 0))', 4326)),
+       -- Left half, plus a strip above the raster running along its top edge
+       ('EDGE',  'Edge',  3, NULL, ST_GeomFromText('POLYGON((0 0, 2 0, 2 4, 4 4, 4 5, 0 5, 0 0))', 4326)),
+       -- Left half, the left pixel column of the bottom-right tile, and the right
+       -- pixel column of the top-right tile, which runs along the bottom-right
+       -- tile's top edge from outside it
+       ('MULTI', 'Multi', 4, NULL, ST_GeomFromText(
+          'MULTIPOLYGON(((0 0, 2 0, 2 4, 0 4, 0 0)), ((2 0, 3 0, 3 2, 2 2, 2 0)), ((3 2, 4 2, 4 4, 3 4, 3 2)))', 4326))`
   )
   await pool.query(`CREATE TABLE data.users (pcode text, level int, geom geometry)`)
 
@@ -187,6 +197,19 @@ test("rejects a table that is not an admin_areas table", async () => {
     assert.equal(res.status, 400, table)
   }
   await assert.rejects(zonalMeans(pool, PLAIN, "users", 1, 1))
+})
+
+test("an area running along a tile's top edge from outside picks up no pixels there", async () => {
+  // One tile: the strip above the raster must not burn the top row in
+  for (const snapshot of [SINGLE, PLAIN]) {
+    const values = await zonalMeans(pool, snapshot, "tst_admin_areas", 3, 1)
+    assert.deepEqual(values.EDGE, { mean: 7.5, pixels: 8 }, snapshot)
+  }
+  // 2x2 tiles: the bottom-right tile is overlapped (11, 15) and also bordered
+  // along its top edge by the top-right part, whose own pixels are 4 and 8
+  const multi = await zonalMeans(pool, PLAIN, "tst_admin_areas", 4, 1)
+  const expected = [1, 2, 5, 6, 9, 10, 13, 14, 11, 15, 4, 8]
+  assert.deepEqual(multi.MULTI, { mean: expected.reduce((a, b) => a + b) / expected.length, pixels: expected.length })
 })
 
 test("level 2 rows are not included when level=1", async () => {
